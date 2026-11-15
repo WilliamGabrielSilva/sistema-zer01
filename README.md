@@ -68,3 +68,44 @@ Antes de usar a versão atualizada, execute no SQL Editor do Supabase o arquivo 
 - **Investimentos (peças):** cada compra é um lote com fornecedor, data e itens (descrição, quantidade, custo e venda unitários). O sistema calcula custo total, venda prevista, lucro previsto e margem.
 - **Resumo e lucro:** escolha o período e a receita considerada (por venda ou por recebimento). Resultado = receita − despesas − compras de peças. Também mostra lucro projetado por lote, itens com maior lucro previsto, despesas por categoria e despesas a pagar.
 - Nesta fase as compras não são ligadas às vendas: o lucro dos lotes é **projetado** (se tudo for vendido pelo preço planejado), não o lucro real de cada venda.
+
+
+## Carnê digital (integrado ao sistema)
+
+O antigo sistema de carnês foi incorporado a este projeto. **Os links que já foram enviados aos clientes continuam iguais**:
+
+| Link | O que abre |
+|---|---|
+| `/?carne=CODIGO` | Carnê digital do cliente, com os dados ao vivo do sistema |
+| `/?token=TOKEN` | Pagamento de uma parcela (inclui as cobranças/PDFs antigos) |
+
+`index.html` agora é a página pública do cliente. Sem `?carne=`/`?token=` ela apenas redireciona para o `dashboard.html`.
+
+### Como usar
+Em **Contas a receber**, o botão **CARNÊ** abre uma janela que:
+- cria o carnê do cliente da venda (escolhendo a chave PIX, multa e juros) ou, se o cliente já tiver carnê, **mostra o mesmo link de sempre**;
+- permite copiar o link, enviar por WhatsApp e **baixar o PDF para impressão** (o QR Code aponta para o carnê digital, que mostra sempre o valor e a situação atuais).
+
+### Na tela de Vendas
+Ao registrar uma venda no crediário ou cartão da loja, depois da pergunta do comprovante o sistema pergunta: **Enviar link do carnê** (abre o link do cliente com botões Copiar e WhatsApp), **Gerar carnê (PDF)** ou **Agora não**. Se o cliente ainda não tiver carnê, pede a chave PIX e cria. Vendas à vista ou sem cliente não perguntam.
+
+### Instalação / publicação (Vercel)
+1. Execute `supabase/migration_carnes.sql` no SQL Editor do Supabase. É seguro para quem já usa o carnê: só cria o que não existir.
+2. No projeto da Vercel que servirá o sistema, configure as variáveis de ambiente (as **mesmas** do projeto de carnês atual):
+   - `CARNE_SECRET` — **precisa ser o mesmo valor de hoje**. Os links `?token=` já enviados são assinados com ele; se mudar, deixam de funcionar.
+   - `SUPABASE_URL`
+   - `SUPABASE_SERVICE_ROLE_KEY` (somente aqui, no servidor; nunca no frontend).
+3. Publique **na mesma URL/domínio dos carnês já enviados** (ou adicione esse domínio ao projeto), para que os links antigos abram neste sistema.
+
+### Segurança da API (`api/cobranca.js`)
+- Públicos (necessários para os links dos clientes): `GET ?carne=`, `GET ?token=` e a ação `criarTokenParcela`.
+- Exigem login no sistema (token de sessão do Supabase): `criarCarne`, `listarCarnes`, `consultarCarne` e a geração de cobranças avulsas.
+
+### Aba Carnês (`carnes.html`)
+Menu **Carnês** (disponível para administrador e vendedor). Mostra:
+- **Carnês existentes:** todos os clientes que já têm carnê ativo, com valor em aberto, parcelas atrasadas, próximo vencimento e as ações **Ver carnê** (mesmo link de sempre, WhatsApp, PDF), **Copiar link** e **PDF**.
+- **Com dívida, sem carnê:** clientes com parcelas em aberto que ainda não têm carnê, com o botão **Gerar carnê** (escolhe a chave PIX, multa e juros).
+- **Todos os clientes**, com busca por nome, CPF/CNPJ ou telefone.
+
+O carnê continua sendo **um por cliente**: o link `/?carne=CODIGO` mostra todas as parcelas dele, de todas as vendas. O **PDF** da aba reúne as parcelas em aberto de todas as vendas ativas do cliente (vendas canceladas ficam de fora). Não há migração nova: usa as tabelas `carnes`, `chaves_pix`, `clientes` e `parcelas` já existentes.
+

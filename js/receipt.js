@@ -108,7 +108,9 @@
     modal.id = 'sale-receipt-prompt';
     modal.innerHTML = `<div class="receipt-prompt-backdrop"><section class="receipt-prompt-card" role="dialog" aria-modal="true" aria-labelledby="receipt-prompt-title"><h2 id="receipt-prompt-title">Venda registrada!</h2><p>Deseja imprimir o comprovante desta venda agora?</p><div class="receipt-prompt-actions"><button type="button" class="btn btn-ghost" data-receipt-close>Agora não</button><button type="button" class="btn btn-primary" data-receipt-print>Imprimir comprovante</button></div></section></div>`;
     document.body.appendChild(modal);
-    modal.querySelector('[data-receipt-close]').onclick = () => modal.remove();
-    modal.querySelector('[data-receipt-print]').onclick = () => { modal.remove(); window.printSaleReceipt(sale); };
+    // Depois do comprovante (imprimindo ou não), oferece o carnê (js/carne.js).
+    const afterReceipt = () => { if (typeof window.offerSaleCarne === 'function') window.offerSaleCarne(sale); };
+    modal.querySelector('[data-receipt-close]').onclick = () => { modal.remove(); afterReceipt(); };
+    modal.querySelector('[data-receipt-print]').onclick = () => { modal.remove(); window.printSaleReceipt(sale); afterReceipt(); };
   };
 })();
