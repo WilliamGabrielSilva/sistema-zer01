@@ -23,6 +23,18 @@ const SUPABASE_ANON_KEY =
     devem ir somente no cabeçalho "apikey". As antigas
     (service_role em JWT, eyJ...) continuam indo nos dois.
 */
+function tipoDeChave(chave){
+
+    const t = String(chave || "");
+
+    if(!t){ return "ausente"; }
+    if(t.startsWith("sb_secret_")){ return "sb_secret"; }
+    if(t.startsWith("sb_publishable_")){ return "sb_publishable"; }
+    if(t.startsWith("eyJ")){ return "jwt"; }
+    return "desconhecido";
+
+}
+
 function cabecalhosServico(){
 
     const cabecalhos = {
@@ -913,6 +925,14 @@ async function verificarUsuario(req){
 
     let resposta = null;
 
+    req.diagAuth = {
+        projetoSupabase:
+            String(SUPABASE_URL)
+                .replace(/^https?:\/\//, "")
+                .split(".")[0],
+        tentativas: []
+    };
+
     for(const chave of chaves){
 
         resposta =
@@ -928,6 +948,28 @@ async function verificarUsuario(req){
                     }
                 }
             );
+
+        let detalhe = "";
+        if(!resposta.ok){
+            try{
+                const corpoErro = await resposta.clone().json();
+                detalhe = String(
+                    corpoErro.msg ||
+                    corpoErro.message ||
+                    corpoErro.error_description ||
+                    corpoErro.error ||
+                    ""
+                ).slice(0, 140);
+            }catch(e){
+                detalhe = "";
+            }
+        }
+
+        req.diagAuth.tentativas.push({
+            chave: tipoDeChave(chave),
+            status: resposta.status,
+            mensagem: detalhe
+        });
 
         if(resposta.ok){
             break;
@@ -1060,6 +1102,12 @@ module.exports = async (
                 if(!usuario){
 
                     return res.status(401).json({
+
+                        diagnostico:
+                            req.diagAuth || {
+                                tentativas: [],
+                                semToken: true
+                            },
 
                         erro:
                             "Sessão inválida ou expirada. Faça login novamente no sistema."
