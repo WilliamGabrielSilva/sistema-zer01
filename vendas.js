@@ -42,6 +42,41 @@ function total() {
 
 
 /* =========================================================
+   ENTRADA (venda no fiado)
+   ========================================================= */
+
+function isCreditMode() {
+  const mode = document.getElementById('sale-type')?.value || 'avista';
+  return mode === 'crediario' || mode === 'cartao_loja';
+}
+
+/* Valor pago na hora (0 quando não é fiado ou não há entrada). */
+function downPayment() {
+  if (!isCreditMode()) return 0;
+  const value = Number(document.getElementById('down-payment')?.value);
+  return Number.isFinite(value) && value > 0 ? Math.round(value * 100) / 100 : 0;
+}
+
+/* Quanto fica a prazo: total - entrada. É isso que consome limite do cliente. */
+function creditAmount() {
+  return Math.max(Math.round(total() * 100) - Math.round(downPayment() * 100), 0) / 100;
+}
+
+function renderDownPaymentSummary() {
+  const methodField = document.getElementById('down-payment-method-field');
+  const summary = document.getElementById('down-payment-summary');
+  const entrada = downPayment();
+  if (methodField) methodField.hidden = !(isCreditMode() && entrada > 0);
+  if (!summary) return;
+  if (!isCreditMode() || entrada <= 0) { summary.hidden = true; return; }
+  summary.hidden = false;
+  summary.textContent = entrada >= total()
+    ? 'A entrada precisa ser menor que o total. Para pagamento total, use a modalidade À vista.'
+    : `Entrada: ${fmtMoney(entrada)} — restante no fiado: ${fmtMoney(creditAmount())}`;
+}
+
+
+/* =========================================================
    RENDERIZAR ITENS
    ========================================================= */
 
@@ -252,7 +287,7 @@ function renderInstallments() {
    */
 
   const totalCents =
-    Math.round(total() * 100);
+    Math.round(creditAmount() * 100);
 
 
   /*
@@ -275,6 +310,8 @@ function renderInstallments() {
   /*
    * Gera as parcelas
    */
+
+  renderDownPaymentSummary();
 
   container.innerHTML =
     Array.from(
@@ -476,6 +513,8 @@ document
   );
 
 
+document.getElementById('down-payment')?.addEventListener('input', renderInstallments);
+
 /* =========================================================
    MODALIDADE DA VENDA
    ========================================================= */
@@ -563,6 +602,14 @@ document
       let installmentValues = [];
       let dateInputs = [];
       let installmentCount = 1;
+      const entrada = isCredit ? downPayment() : 0;
+      const entradaMethod = document.getElementById('down-payment-method')?.value || 'dinheiro';
+      const aPrazo = isCredit ? creditAmount() : saleTotal;
+
+      if (isCredit && entrada > 0 && entrada >= saleTotal - 0.005) {
+        toast('A entrada precisa ser menor que o total da venda. Para pagamento total, use À vista.', 'error');
+        return;
+      }
 
       if (isCredit) {
         installmentCount = Number(document.getElementById('installment-count')?.value);
@@ -584,11 +631,13 @@ document
           return;
         }
 
-        const saleCents = Math.round(saleTotal * 100);
+        const saleCents = Math.round(aPrazo * 100);
         const installmentsCents = installmentValues.reduce((sum, value) => sum + Math.round(value * 100), 0);
         if (saleCents !== installmentsCents) {
           const installmentsTotal = installmentValues.reduce((sum, value) => sum + value, 0);
-          toast(`A soma das parcelas (${fmtMoney(installmentsTotal)}) precisa ser igual ao total da venda (${fmtMoney(saleTotal)}).`, 'error');
+          toast(entrada > 0
+            ? `A soma das parcelas (${fmtMoney(installmentsTotal)}) precisa ser igual ao total menos a entrada (${fmtMoney(aPrazo)}).`
+            : `A soma das parcelas (${fmtMoney(installmentsTotal)}) precisa ser igual ao total da venda (${fmtMoney(saleTotal)}).`, 'error');
           return;
         }
 
@@ -617,10 +666,10 @@ document
         }
 
         // Limite insuficiente: permite aumentar no ato da venda (permanente ou temporário).
-        if (saleTotal > limitInfo.available + 0.005) {
+        if (aPrazo > limitInfo.available + 0.005) {
           const decision = await window.ZER01AumentoLimite.requestIncrease({
             clienteNome: clients.find(client => String(client.id) === String(clienteId))?.nome || null,
-            saleTotal,
+            saleTotal: aPrazo,
             info: limitInfo
           });
 
@@ -643,7 +692,8 @@ document
           cliente_id: clienteId,
           descricao: descricao || null,
           valor_total: saleTotal,
-          quantidade_parcelas: installmentCount,
+          quantidade_parcelas: installmentCount + (entrada > 0 ? 1 : 0),
+          ...(entrada > 0 ? { valor_entrada: entrada } : {}),
           data_venda: today,
           status: isCredit ? 'aberta' : 'finalizada',
           forma_pagamento: isCredit ? mode : paymentMethod,
@@ -668,14 +718,44 @@ document
 
       let receiptInstallments = [];
       if (isCredit) {
+        const offset = entrada > 0 ? 1 : 0;
         const rows = installmentValues.map((value, index) => ({
           venda_id: sale.id,
-          numero: index + 1,
+          numero: index + 1 + offset,
           valor: value,
           vencimento: dateInputs[index].value,
-          status: 'pendente'
+          status: 'pendente',
+          ...(entrada > 0 ? { tipo: 'parcela' } : {})
         }));
-        await supabaseQuery(client => client.from('parcelas').insert(rows));
+
+        if (entrada > 0) {
+          // A entrada é uma parcela já paga (número 1), com seu registro em pagamentos.
+          rows.unshift({
+            venda_id: sale.id,
+            numero: 1,
+            valor: entrada,
+            vencimento: today,
+            status: 'paga',
+            data_pagamento: today,
+            valor_pago: entrada,
+            tipo: 'entrada'
+          });
+        }
+
+        const savedRows = await supabaseQuery(client => client.from('parcelas').insert(rows).select('id,numero,tipo'));
+
+        if (entrada > 0) {
+          const entradaRow = (savedRows || []).find(row => row.tipo === 'entrada');
+          if (!entradaRow?.id) throw new Error('Venda criada, mas não foi possível registrar a entrada. Confira a venda antes de tentar novamente.');
+          const entradaFormMap = { pix: 'pix', dinheiro: 'dinheiro', cartao_debito: 'cartao', cartao_credito: 'cartao', transferencia: 'outros' };
+          await supabaseQuery(client => client.from('pagamentos').insert({
+            parcela_id: entradaRow.id,
+            valor: entrada,
+            data_pagamento: today,
+            forma_pagamento: entradaFormMap[entradaMethod] || 'outros',
+            status: 'confirmado'
+          }));
+        }
         receiptInstallments = rows;
       } else {
         // Uma parcela quitada mantém a venda à vista integrada aos relatórios e ao histórico.
@@ -716,6 +796,7 @@ document
 
       const receiptSale = {
         ...sale,
+        valor_entrada: entrada,
         cliente_nome: clients.find(client => String(client.id) === String(clienteId))?.nome || null,
         itens_json: items.map(item => ({ descricao: String(item.descricao || '').trim() || 'Item sem descrição', quantidade: Number(item.quantidade) || 1, valor: Number(item.valor) || 0 })).filter(item => item.descricao !== 'Item sem descrição' || item.valor > 0),
         parcelas: receiptInstallments

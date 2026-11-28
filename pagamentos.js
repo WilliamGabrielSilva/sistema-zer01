@@ -5,7 +5,7 @@ async function loadPayments() {
         const rows = await supabaseQuery((c) =>
             c
                 .from('pagamentos')
-                .select('*,parcelas(numero,vendas(descricao,clientes(nome)))')
+                .select('*,parcelas(*,vendas(descricao,clientes(nome)))')
                 .order('data_pagamento', { ascending: false })
         ) || [];
 
@@ -13,13 +13,19 @@ async function loadPayments() {
             rows.map((p) => `
                 <tr>
                     <td>${display(p.parcelas?.vendas?.clientes?.nome)}</td>
-                    <td>${p.parcelas?.numero || '—'}</td>
+                    <td>${p.parcelas?.tipo === 'entrada' ? 'Entrada' : (p.parcelas?.numero || '—')}</td>
                     <td>${fmtMoney(p.valor)}</td>
                     <td>${dateBR(p.data_pagamento)}</td>
                     <td>${display(p.forma_pagamento)}</td>
                     <td>${display(p.txid || p.id_transacao)}</td>
                     <td>${statusHTML('paga', p.status || 'Confirmado')}</td>
                     <td>
+                        <button
+                            class="btn btn-ghost print-payment"
+                            data-id="${p.id}"
+                        >
+                            Imprimir
+                        </button>
                         <button
                             class="btn btn-danger delete-payment"
                             data-id="${p.id}"
@@ -30,6 +36,10 @@ async function loadPayments() {
                 </tr>
             `).join('') ||
             '<tr><td colspan="8" class="empty">Nenhum pagamento registrado.</td></tr>';
+
+        document.querySelectorAll('.print-payment').forEach((button) => {
+            button.onclick = () => window.ZER01PaymentReceipt?.print(button.dataset.id, { segundaVia: true });
+        });
 
         document.querySelectorAll('.delete-payment').forEach((button) => {
             button.onclick = async () => {
@@ -581,7 +591,7 @@ async function openPaymentModal() {
                     /*
                      * 4. Registra o recebimento.
                      */
-                    await supabaseQuery((c) =>
+                    const novoPagamento = await supabaseQuery((c) =>
                         c
                             .from('pagamentos')
                             .insert({
@@ -592,6 +602,8 @@ async function openPaymentModal() {
                                 id_transacao: txid || null,
                                 status: 'confirmado'
                             })
+                            .select('id')
+                            .single()
                     );
 
 
@@ -641,6 +653,10 @@ async function openPaymentModal() {
                     ).innerHTML = '';
 
                     await loadPayments();
+
+                    if (novoPagamento?.id && window.ZER01PaymentReceipt) {
+                        window.ZER01PaymentReceipt.offer(novoPagamento.id);
+                    }
 
                 } catch (error) {
 
