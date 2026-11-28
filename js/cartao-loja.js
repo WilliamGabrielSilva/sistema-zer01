@@ -225,7 +225,7 @@
 
     const cliente = card.clientes || {};
     const reason = blockReason(card, profile);
-    const saleTotal = typeof total === 'function' ? Number(total()) || 0 : 0;
+    const saleTotal = typeof creditAmount === 'function' ? Number(creditAmount()) || 0 : (typeof total === 'function' ? Number(total()) || 0 : 0);
     const used = profile.approved ? Math.min((profile.openBalance / profile.approved) * 100, 100) : 0;
 
     const statusLabel = { ativo: 'Ativo', bloqueado: 'Bloqueado', cancelado: 'Cancelado' }[card.status] || card.status;

@@ -36,7 +36,7 @@
     const installments = Array.isArray(sale.parcelas) ? [...sale.parcelas].sort((a, b) => Number(a.numero) - Number(b.numero)) : [];
     const installmentsHTML = isCredit ? `
       <div class="rule"></div><div class="section-title">PARCELAMENTO</div>
-      ${installments.length ? installments.map(p => `<div class="installment"><span>Parcela ${escape(p.numero)} · ${dateBR(p.vencimento)}</span><strong>${money(p.valor)}</strong></div>`).join('') : `<p class="muted">${Number(sale.quantidade_parcelas) || 0} parcela(s) cadastrada(s). Consulte o sistema para os vencimentos.</p>`}
+      ${installments.length ? installments.map(p => `<div class="installment"><span>${p.tipo === 'entrada' ? 'Entrada paga · ' + dateBR(p.data_pagamento || p.vencimento) : 'Parcela ' + escape(p.numero) + ' · ' + dateBR(p.vencimento)}</span><strong>${money(p.valor)}</strong></div>`).join('') : `<p class="muted">${Number(sale.quantidade_parcelas) || 0} parcela(s) cadastrada(s). Consulte o sistema para os vencimentos.</p>`}
       <div class="total-row"><span>Saldo a receber</span><strong>${money(installments.length ? installments.reduce((sum, p) => sum + Math.max(0, Number(p.valor || 0) - Number(p.valor_pago || 0)), 0) : sale.valor_total)}</strong></div>` : '';
     const created = sale.criado_em || sale.created_at;
     const dateText = created ? new Date(created).toLocaleString('pt-BR') : dateBR(sale.data_venda);

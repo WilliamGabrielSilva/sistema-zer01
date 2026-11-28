@@ -1526,7 +1526,7 @@ async function receberParcela(id) {
            Registra pagamento
         */
 
-        await supabaseQuery(
+        const novoPagamento = await supabaseQuery(
             (q) =>
                 q
                     .from('pagamentos')
@@ -1539,6 +1539,8 @@ async function receberParcela(id) {
                         status: 'confirmado'
 
                     })
+                    .select('id')
+                    .single()
         );
 
         toast(
@@ -1548,6 +1550,10 @@ async function receberParcela(id) {
         );
 
         await loadReceivables();
+
+        if (novoPagamento?.id && window.ZER01PaymentReceipt) {
+            window.ZER01PaymentReceipt.offer(novoPagamento.id);
+        }
 
     } catch (error) {
 

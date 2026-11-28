@@ -34,14 +34,7 @@ async function loadSales() {
             .select(`
                 *,
                 clientes(nome),
-                parcelas(
-                    id,
-                    numero,
-                    status,
-                    valor,
-                    valor_pago,
-                    vencimento
-                )
+                parcelas(*)
             `)
             .order('data_venda', {
                 ascending: false
