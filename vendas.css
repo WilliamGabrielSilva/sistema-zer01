@@ -1,11 +1,28 @@
 /* Cofre Urbano — estilos específicos de vendas. */
 
-/* Campos condicionais do fluxo de venda à vista/crediário. */
+/* Campos condicionais do fluxo de venda à vista/crediário.
+   .field { display:grid } no global.css sobrescreve o atributo HTML hidden,
+   então forçamos display:none com !important nos IDs condicionais. */
 #payment-method-field[hidden],
 #installment-settings[hidden],
 #paid-sale-note[hidden],
-#client-required-mark[hidden] {
+#client-required-mark[hidden],
+#down-payment-method-field[hidden],
+#down-payment-summary[hidden],
+#card-field[hidden],
+#card-required-mark[hidden],
+#card-chip[hidden] {
   display: none !important;
+}
+
+#down-payment-summary {
+  padding: 10px 12px;
+  border: 1px solid var(--line, #3a3f45);
+  border-radius: 8px;
+  background: rgba(242, 169, 59, 0.08);
+  color: var(--text, #eee);
+  font-size: 13px;
+  line-height: 1.45;
 }
 
 #client-help {

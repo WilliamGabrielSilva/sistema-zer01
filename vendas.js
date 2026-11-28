@@ -513,7 +513,15 @@ document
   );
 
 
-document.getElementById('down-payment')?.addEventListener('input', renderInstallments);
+/* Recalcula parcelas sempre que a entrada mudar (input, change e blur). */
+const downPaymentInput = document.getElementById('down-payment');
+if (downPaymentInput) {
+  ['input', 'change', 'blur'].forEach(evt => {
+    downPaymentInput.addEventListener(evt, () => {
+      renderInstallments();
+    });
+  });
+}
 
 /* =========================================================
    MODALIDADE DA VENDA
