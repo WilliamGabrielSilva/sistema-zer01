@@ -109,3 +109,18 @@ Menu **Carnês** (disponível para administrador e vendedor). Mostra:
 
 O carnê continua sendo **um por cliente**: o link `/?carne=CODIGO` mostra todas as parcelas dele, de todas as vendas. O **PDF** da aba reúne as parcelas em aberto de todas as vendas ativas do cliente (vendas canceladas ficam de fora). Não há migração nova: usa as tabelas `carnes`, `chaves_pix`, `clientes` e `parcelas` já existentes.
 
+
+
+## Entrada no fiado e comprovante de pagamento
+
+- **Instalação:** execute `supabase/migration_entrada.sql` no SQL Editor do Supabase (depois de `migration_aumento_limite.sql`) antes de publicar os arquivos.
+- Em **Nova venda** (Crediário e Cartão da loja) há o campo **Entrada (paga agora)** com a forma de pagamento. A entrada vira a parcela 1, já paga, e um registro em Pagamentos; as demais parcelas dividem só o restante, e só o valor a prazo consome limite.
+- Ao registrar um pagamento (Contas a receber ou Pagamentos) o sistema oferece imprimir o **comprovante de pagamento** (58 mm, não fiscal). Em **Pagamentos**, o botão **Imprimir** emite a 2ª via. A largura de impressão fica em `js/payment-receipt.js` (`LARGURA`).
+
+
+## Relatório semanal por e-mail
+
+1. Rode `supabase/migration_relatorio_semanal.sql` no Supabase (depois de `migration_gastos.sql`).
+2. Crie uma conta em resend.com, gere uma API key e, na Vercel (Settings → Environment Variables), cadastre: `RESEND_API_KEY`, `RELATORIO_FROM` (ex.: `ZER01 <relatorio@seudominio.com.br>`; sem domínio próprio o Resend só entrega para o e-mail da própria conta) e `CRON_SECRET` (um texto longo qualquer). `SUPABASE_URL` e `SUPABASE_SERVICE_ROLE_KEY` já existem por causa do carnê.
+3. Publique de novo (o `vercel.json` agenda o envio de segunda-feira, 11:00 UTC = 8h de Brasília).
+4. Em **Configurações → Relatório semanal por e-mail**, cadastre o e-mail e use **Enviar agora (teste)**.
