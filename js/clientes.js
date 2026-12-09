@@ -152,6 +152,13 @@ function renderClients() {
                                     Editar
                                 </button>
 
+                                <button
+                                    class="btn btn-ghost portal-client"
+                                    data-id="${c.id}"
+                                >
+                                    Portal
+                                </button>
+
                                 ${botaoExcluir}
 
                             </td>
@@ -204,6 +211,24 @@ function renderClients() {
                 button.onclick =
                     () =>
                         editClient(
+                            button.dataset.id
+                        );
+            }
+        );
+
+
+    /* =====================================================
+       BOTÃO PORTAL DO CLIENTE
+       ===================================================== */
+
+    document
+        .querySelectorAll('.portal-client')
+        .forEach(
+            (button) => {
+
+                button.onclick =
+                    () =>
+                        portalCliente(
                             button.dataset.id
                         );
             }
@@ -3344,4 +3369,336 @@ async function salvarEdicaoVenda(id) {
             (erro.message || erro)
         );
     }
+}
+
+
+/* =========================================================
+   PORTAL DO CLIENTE
+   Link com código secreto para o cliente ver compras,
+   parcelas e pagamentos. Funções no Supabase:
+   portal_obter_codigo / portal_gerar_codigo / portal_revogar
+   ========================================================= */
+
+/* Endereço onde o portal foi publicado (sem barra no final) */
+const PORTAL_URL = 'https://SEU-PORTAL.vercel.app';
+
+
+function portalEsc(valor) {
+
+    return String(valor ?? '').replace(
+        /[&<>"']/g,
+        (ch) => ({
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        }[ch])
+    );
+}
+
+
+function portalLink(codigo) {
+
+    return PORTAL_URL.replace(/\/+$/, '') + '/#' + codigo;
+}
+
+
+function portalWhatsApp(client, link) {
+
+    const primeiro =
+        String(client.nome || '')
+            .trim()
+            .split(/\s+/)[0];
+
+    const texto =
+        `Olá${primeiro ? ', ' + primeiro : ''}! ` +
+        'Este é o seu link para acompanhar suas compras, ' +
+        'pagamentos e contas a pagar na ZER01: ' +
+        link;
+
+    let numero =
+        String(client.telefone || '')
+            .replace(/\D/g, '');
+
+    if (
+        numero.length === 10 ||
+        numero.length === 11
+    ) {
+        numero = '55' + numero;
+    }
+
+    return (
+        'https://wa.me/' +
+        numero +
+        '?text=' +
+        encodeURIComponent(texto)
+    );
+}
+
+
+async function portalCliente(id, gerarNovo = false) {
+
+    const client =
+        clients.find(
+            (item) =>
+                item.id === id
+        );
+
+    if (!client) {
+        return;
+    }
+
+    let codigo = null;
+
+    try {
+
+        codigo =
+            await supabaseQuery(
+                (q) =>
+                    q.rpc(
+                        gerarNovo
+                            ? 'portal_gerar_codigo'
+                            : 'portal_obter_codigo',
+                        { p_cliente_id: id }
+                    )
+            );
+
+    } catch (erro) {
+
+        return;
+    }
+
+    const link =
+        codigo
+            ? portalLink(codigo)
+            : '';
+
+    const configurado =
+        !PORTAL_URL.includes('SEU-PORTAL');
+
+    document
+        .getElementById('client-modal')
+        .innerHTML = `
+
+        <div class="modal">
+
+            <section class="modal-card">
+
+                <div class="modal-head">
+
+                    <div>
+
+                        <span class="eyebrow">
+                            PORTAL DO CLIENTE
+                        </span>
+
+                        <h3>
+                            ${portalEsc(client.nome)}
+                        </h3>
+
+                    </div>
+
+                    <button
+                        class="icon-btn close-modal"
+                        id="portal-fechar"
+                    >
+                        ×
+                    </button>
+
+                </div>
+
+                ${
+                    codigo
+                        ? `
+                    <p>
+                        Envie este link ao cliente. Quem tiver o link
+                        vê as compras, parcelas e pagamentos dele.
+                    </p>
+
+                    <input
+                        id="portal-link"
+                        class="search"
+                        readonly
+                        value="${portalEsc(link)}"
+                        style="width:100%;margin-top:8px"
+                    >
+
+                    ${
+                        configurado
+                            ? ''
+                            : `<p style="color:var(--muted);margin-top:8px">
+                                  Ajuste PORTAL_URL em js/clientes.js com o
+                                  endereço do portal publicado.
+                               </p>`
+                    }
+
+                    <div
+                        style="
+                            margin-top:16px;
+                            display:flex;
+                            gap:10px;
+                            flex-wrap:wrap;
+                        "
+                    >
+
+                        <button
+                            type="button"
+                            class="btn btn-primary"
+                            id="portal-whatsapp"
+                        >
+                            Enviar pelo WhatsApp
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn"
+                            id="portal-copiar"
+                        >
+                            Copiar link
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn btn-ghost"
+                            id="portal-novo"
+                        >
+                            Gerar novo link
+                        </button>
+
+                        <button
+                            type="button"
+                            class="btn btn-danger"
+                            id="portal-revogar"
+                        >
+                            Desativar link
+                        </button>
+
+                    </div>
+                    `
+                        : `
+                    <p>
+                        Este cliente ainda não tem link de acesso
+                        ao portal.
+                    </p>
+
+                    <div style="margin-top:16px">
+
+                        <button
+                            type="button"
+                            class="btn btn-primary"
+                            id="portal-novo"
+                        >
+                            Gerar link
+                        </button>
+
+                    </div>
+                    `
+                }
+
+            </section>
+
+        </div>
+    `;
+
+    const fechar = () => {
+
+        document
+            .getElementById('client-modal')
+            .innerHTML = '';
+    };
+
+    document
+        .getElementById('portal-fechar')
+        .onclick = fechar;
+
+
+    const botaoNovo =
+        document.getElementById('portal-novo');
+
+    if (botaoNovo) {
+
+        botaoNovo.onclick =
+            () => {
+
+                if (
+                    codigo &&
+                    !confirm(
+                        'Gerar um novo link? O link atual ' +
+                        'deixa de funcionar.'
+                    )
+                ) {
+                    return;
+                }
+
+                portalCliente(id, true);
+            };
+    }
+
+    if (!codigo) {
+        return;
+    }
+
+    document
+        .getElementById('portal-whatsapp')
+        .onclick =
+            () => window.open(
+                portalWhatsApp(client, link),
+                '_blank',
+                'noopener'
+            );
+
+    document
+        .getElementById('portal-copiar')
+        .onclick =
+            async () => {
+
+                try {
+
+                    await navigator.clipboard.writeText(link);
+
+                } catch (erro) {
+
+                    const campo =
+                        document.getElementById('portal-link');
+
+                    campo.select();
+                    document.execCommand('copy');
+                }
+
+                toast('Link copiado.', 'success');
+            };
+
+    document
+        .getElementById('portal-revogar')
+        .onclick =
+            async () => {
+
+                if (
+                    !confirm(
+                        'Desativar o link? O cliente deixa de ' +
+                        'conseguir abrir o portal.'
+                    )
+                ) {
+                    return;
+                }
+
+                try {
+
+                    await supabaseQuery(
+                        (q) =>
+                            q.rpc(
+                                'portal_revogar',
+                                { p_cliente_id: id }
+                            )
+                    );
+
+                } catch (erro) {
+
+                    return;
+                }
+
+                toast('Link desativado.', 'success');
+                fechar();
+            };
 }
