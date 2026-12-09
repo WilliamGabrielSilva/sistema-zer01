@@ -40,6 +40,10 @@
       <div class="total-row"><span>Saldo a receber</span><strong>${money(installments.length ? installments.reduce((sum, p) => sum + Math.max(0, Number(p.valor || 0) - Number(p.valor_pago || 0)), 0) : sale.valor_total)}</strong></div>` : '';
     const created = sale.criado_em || sale.created_at;
     const dateText = created ? new Date(created).toLocaleString('pt-BR') : dateBR(sale.data_venda);
+    const deliveryAddress = String(sale.entrega_endereco || '').trim();
+    const deliveryHTML = deliveryAddress
+      ? `<div class="rule"></div><div class="section-title">ENTREGA</div><div class="delivery">${escape(deliveryAddress).replace(/\n+/g, '<br>')}</div>`
+      : '';
     return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Comprovante Zer01</title><style>
       :root {
         --largura: 48mm; /* área realmente impressa pela OIA-8383 (testada: corta perto de 45mm) */
@@ -76,6 +80,7 @@
       .installment > strong,
       .item-detail > strong,
       .meta > strong {white-space: nowrap; flex-shrink: 0;}
+      .delivery { font-weight: bold; font-size: 11px; line-height: 1.35; overflow-wrap: anywhere; }
       .footer { text-align: center; font-size: 8px; margin-top: 7px; overflow-wrap: anywhere; }
       .status { text-align: center; font-weight: bold; font-size: 11px; margin: 5px 0; padding: 3px; border: 1px solid #111; }
       @media print {
@@ -83,7 +88,7 @@
         html, body { margin: 0 !important; padding: 0 !important; width: var(--largura) !important; min-width: 0 !important; }
         body { padding: 0 var(--margem) !important; }
       }
-    </style></head><body><h1>ZER01</h1><div class="subtitle">MODA MASCULINA<br>COMPROVANTE DE VENDA</div><div class="rule"></div><div class="meta"><span>Venda</span><strong>#${escape(String(sale.id || '').slice(0, 8).toUpperCase() || '—')}</strong></div><div class="meta"><span>Data</span><span>${escape(dateText)}</span></div><div class="meta"><span>Cliente</span><span>${escape(sale.clientes?.nome || sale.cliente_nome || 'Não identificado')}</span></div><div class="rule"></div><div class="section-title">ITENS</div>${itemRows(sale)}<div class="rule"></div><div class="total-row"><span>TOTAL</span><strong>${money(sale.valor_total)}</strong></div><div class="meta" style="margin-top:7px"><span>Pagamento</span><strong>${escape(methodLabels[sale.forma_pagamento] || sale.forma_pagamento || '—')}</strong></div><div class="status">${isCredit ? (sale.forma_pagamento === 'cartao_loja' ? 'VENDA NO CARTÃO DA LOJA' : 'VENDA NO CREDIÁRIO') : 'PAGO'}</div>${installmentsHTML}<div class="rule"></div><div class="footer"><div class="store-address">Avenida Inglaterra, 626<br>Londrina/PR</div><br>Este documento é um comprovante interno,<br>não é documento fiscal.<br><br>Obrigado pela preferência!<br>ZER01</div><script>
+    </style></head><body><h1>ZER01</h1><div class="subtitle">MODA MASCULINA<br>COMPROVANTE DE VENDA</div><div class="rule"></div><div class="meta"><span>Venda</span><strong>#${escape(String(sale.id || '').slice(0, 8).toUpperCase() || '—')}</strong></div><div class="meta"><span>Data</span><span>${escape(dateText)}</span></div><div class="meta"><span>Cliente</span><span>${escape(sale.clientes?.nome || sale.cliente_nome || 'Não identificado')}</span></div>${deliveryHTML}<div class="rule"></div><div class="section-title">ITENS</div>${itemRows(sale)}<div class="rule"></div><div class="total-row"><span>TOTAL</span><strong>${money(sale.valor_total)}</strong></div><div class="meta" style="margin-top:7px"><span>Pagamento</span><strong>${escape(methodLabels[sale.forma_pagamento] || sale.forma_pagamento || '—')}</strong></div><div class="status">${isCredit ? (sale.forma_pagamento === 'cartao_loja' ? 'VENDA NO CARTÃO DA LOJA' : 'VENDA NO CREDIÁRIO') : 'PAGO'}</div>${installmentsHTML}<div class="rule"></div><div class="footer"><div class="store-address">Avenida Inglaterra, 626<br>Londrina/PR</div><br>Este documento é um comprovante interno,<br>não é documento fiscal.<br><br>Obrigado pela preferência!<br>ZER01</div><script>
       window.addEventListener('load', () => {
         setTimeout(() => window.print(), 300);
       });
@@ -106,11 +111,11 @@
     document.getElementById('sale-receipt-prompt')?.remove();
     const modal = document.createElement('div');
     modal.id = 'sale-receipt-prompt';
-    modal.innerHTML = `<div class="receipt-prompt-backdrop"><section class="receipt-prompt-card" role="dialog" aria-modal="true" aria-labelledby="receipt-prompt-title"><h2 id="receipt-prompt-title">Venda registrada!</h2><p>Deseja imprimir o comprovante desta venda agora?</p><div class="receipt-prompt-actions"><button type="button" class="btn btn-ghost" data-receipt-close>Agora não</button><button type="button" class="btn btn-primary" data-receipt-print>Imprimir comprovante</button></div></section></div>`;
+    modal.innerHTML = `<div class="receipt-prompt-backdrop"><section class="receipt-prompt-card" role="dialog" aria-modal="true" aria-labelledby="receipt-prompt-title"><h2 id="receipt-prompt-title">Venda registrada!</h2><p>Deseja imprimir o comprovante desta venda agora?</p><label for="receipt-delivery" style="display:block;margin-top:14px;font-weight:600">Endereço de entrega (opcional)</label><textarea id="receipt-delivery" rows="3" maxlength="250" placeholder="Rua, número, bairro e referência. Deixe em branco se não houver entrega." style="width:100%;margin-top:6px;padding:10px;border:1px solid var(--line,#ddd);border-radius:10px;background:transparent;color:inherit;font:inherit;resize:vertical"></textarea><div class="receipt-prompt-actions"><button type="button" class="btn btn-ghost" data-receipt-close>Agora não</button><button type="button" class="btn btn-primary" data-receipt-print>Imprimir comprovante</button></div></section></div>`;
     document.body.appendChild(modal);
     // Depois do comprovante (imprimindo ou não), oferece o carnê (js/carne.js).
     const afterReceipt = () => { if (typeof window.offerSaleCarne === 'function') window.offerSaleCarne(sale); };
     modal.querySelector('[data-receipt-close]').onclick = () => { modal.remove(); afterReceipt(); };
-    modal.querySelector('[data-receipt-print]').onclick = () => { modal.remove(); window.printSaleReceipt(sale); afterReceipt(); };
+    modal.querySelector('[data-receipt-print]').onclick = () => { const address = modal.querySelector('#receipt-delivery').value.trim(); modal.remove(); window.printSaleReceipt(address ? { ...sale, entrega_endereco: address } : sale); afterReceipt(); };
   };
 })();
