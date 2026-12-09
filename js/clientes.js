@@ -3380,7 +3380,7 @@ async function salvarEdicaoVenda(id) {
    ========================================================= */
 
 /* Endereço onde o portal foi publicado (sem barra no final) */
-const PORTAL_URL = 'https://SEU-PORTAL.vercel.app';
+const PORTAL_URL = 'https://app-zer01.vercel.app';
 
 
 function portalEsc(valor) {
