@@ -3380,7 +3380,7 @@ async function salvarEdicaoVenda(id) {
    ========================================================= */
 
 /* Endereço onde o portal foi publicado (sem barra no final) */
-const PORTAL_URL = 'https://app-zer01.vercel.app';
+const PORTAL_URL = 'https://carne-zer01.vercel.app/portal';
 
 
 function portalEsc(valor) {
@@ -3469,6 +3469,27 @@ async function portalCliente(id, gerarNovo = false) {
         return;
     }
 
+    let origem = null;
+
+    if (codigo) {
+
+        try {
+
+            origem =
+                await supabaseQuery(
+                    (q) =>
+                        q.rpc(
+                            'portal_origem',
+                            { p_cliente_id: id }
+                        )
+                );
+
+        } catch (erro) {
+
+            origem = null;
+        }
+    }
+
     const link =
         codigo
             ? portalLink(codigo)
@@ -3514,6 +3535,11 @@ async function portalCliente(id, gerarNovo = false) {
                     <p>
                         Envie este link ao cliente. Quem tiver o link
                         vê as compras, parcelas e pagamentos dele.
+                        ${
+                            origem === 'carne'
+                                ? 'É o mesmo código do carnê digital deste cliente.'
+                                : ''
+                        }
                     </p>
 
                     <input
@@ -3566,13 +3592,17 @@ async function portalCliente(id, gerarNovo = false) {
                             Gerar novo link
                         </button>
 
-                        <button
+                        ${
+                            origem === 'carne'
+                                ? ''
+                                : `<button
                             type="button"
                             class="btn btn-danger"
                             id="portal-revogar"
                         >
                             Desativar link
-                        </button>
+                        </button>`
+                        }
 
                     </div>
                     `
@@ -3669,9 +3699,10 @@ async function portalCliente(id, gerarNovo = false) {
                 toast('Link copiado.', 'success');
             };
 
-    document
-        .getElementById('portal-revogar')
-        .onclick =
+    const botaoRevogar =
+        document.getElementById('portal-revogar');
+
+    if (botaoRevogar) botaoRevogar.onclick =
             async () => {
 
                 if (
